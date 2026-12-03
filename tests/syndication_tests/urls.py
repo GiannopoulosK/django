@@ -42,6 +42,7 @@ urlpatterns = [
     path("syndication/atom/single-enclosure/", feeds.TestSingleEnclosureAtomFeed()),
     path("syndication/atom/multiple-enclosure/", feeds.TestMultipleEnclosureAtomFeed()),
     path("syndication/atom/invalid/", feeds.TestInvalidAtomFeed()),
+    path("syndication/no-link/", feeds.TestNoLinkFeed()),
     path(
         "syndication/stylesheet.xsl",
         lambda request: None,

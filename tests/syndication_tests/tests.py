@@ -759,6 +759,11 @@ class SyndicationFeedTest(FeedTestCase):
         with self.assertRaisesMessage(ImproperlyConfigured, msg):
             self.client.get("/syndication/articles/")
 
+    def test_feed_link_error(self):
+        msg = "Give your TestNoLinkFeed class a link attribute or a link() method."
+        with self.assertRaisesMessage(ImproperlyConfigured, msg):
+            self.client.get("/syndication/no-link/")
+
     def test_template_feed(self):
         """
         The item title and description can be overridden with templates.

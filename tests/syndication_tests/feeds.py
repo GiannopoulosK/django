@@ -131,6 +131,14 @@ class TestNoPubdateFeed(views.Feed):
         return Entry.objects.all()
 
 
+class TestNoLinkFeed(views.Feed):
+    title = "Test feed"
+    description = "A feed without a link."
+
+    def items(self):
+        return Entry.objects.all()
+
+
 class TestAtomFeed(TestRss2Feed):
     feed_type = feedgenerator.Atom1Feed
     subtitle = TestRss2Feed.description
