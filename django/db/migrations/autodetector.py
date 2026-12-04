@@ -1149,7 +1149,9 @@ class MigrationAutodetector:
                 )
             )
         if field.generated:
-            dependencies.extend(self._get_dependencies_for_generated_field(field))
+            dependencies.extend(
+                self._get_dependencies_for_generated_field(app_label, model_name, field)
+            )
         # You can't just add NOT NULL fields with no default or fields
         # which don't allow empty strings as default.
         time_fields = (models.DateField, models.DateTimeField, models.TimeField)
@@ -1675,14 +1677,16 @@ class MigrationAutodetector:
             )
         return dependencies
 
-    def _get_dependencies_for_generated_field(self, field):
+    def _get_dependencies_for_generated_field(self, app_label, model_name, field):
         dependencies = []
         referenced_base_fields = [
             name
             for name, *lookups in models.Model._get_expr_references(field.expression)
         ]
         newly_added_fields = sorted(self.new_field_keys - self.old_field_keys)
-        for app_label, model_name, added_field_name in newly_added_fields:
+        for added_app_label, added_model_name, added_field_name in newly_added_fields:
+            if (added_app_label, added_model_name) != (app_label, model_name):
+                continue
             added_field = self.to_state.models[app_label, model_name].get_field(
                 added_field_name
             )

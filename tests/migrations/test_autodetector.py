@@ -1572,6 +1572,124 @@ class AutodetectorTests(BaseAutodetectorTests):
             changes, "testapp", 0, 2, expression=Concat("name", "publisher_id")
         )
 
+    def test_add_generated_field_ignores_fields_added_to_other_models(self):
+        author = ModelState(
+            "testapp",
+            "Author",
+            [
+                ("id", models.AutoField(primary_key=True)),
+                ("name", models.CharField(max_length=20)),
+                ("surname", models.CharField(max_length=20)),
+            ],
+        )
+        publisher = ModelState(
+            "otherapp",
+            "Publisher",
+            [("id", models.AutoField(primary_key=True))],
+        )
+        book = ModelState(
+            "otherapp",
+            "Book",
+            [("id", models.AutoField(primary_key=True))],
+        )
+        author_with_generated_field = author.clone()
+        author_with_generated_field.fields["full_name"] = models.GeneratedField(
+            expression=Concat("name", "surname"),
+            output_field=models.CharField(max_length=40),
+            db_persist=True,
+        )
+        book_with_new_fields = book.clone()
+        book_with_new_fields.fields["name"] = models.CharField(max_length=20, null=True)
+        book_with_new_fields.fields["publisher"] = models.ForeignKey(
+            "otherapp.Publisher", models.CASCADE, null=True
+        )
+        changes = self.get_changes(
+            [author, publisher, book],
+            [author_with_generated_field, publisher, book_with_new_fields],
+        )
+        self.assertNumberMigrations(changes, "testapp", 1)
+        self.assertOperationTypes(changes, "testapp", 0, ["AddField"])
+        self.assertOperationAttributes(changes, "testapp", 0, 0, name="full_name")
+        self.assertMigrationDependencies(changes, "testapp", 0, [])
+
+    def test_add_generated_field_not_split_by_other_app_dependency(self):
+        author = ModelState(
+            "testapp",
+            "Author",
+            [
+                ("id", models.AutoField(primary_key=True)),
+                ("name", models.CharField(max_length=20)),
+                ("surname", models.CharField(max_length=20)),
+            ],
+        )
+        book = ModelState(
+            "otherapp",
+            "Book",
+            [("id", models.AutoField(primary_key=True))],
+        )
+        publisher = ModelState(
+            "testapp",
+            "Publisher",
+            [("id", models.AutoField(primary_key=True))],
+        )
+        author_with_generated_field = author.clone()
+        author_with_generated_field.fields["full_name"] = models.GeneratedField(
+            expression=Concat("name", "surname"),
+            output_field=models.CharField(max_length=40),
+            db_persist=True,
+        )
+        book_with_publisher = book.clone()
+        book_with_publisher.fields["publisher"] = models.ForeignKey(
+            "testapp.Publisher", models.CASCADE, null=True
+        )
+        changes = self.get_changes(
+            [author, book],
+            [author_with_generated_field, publisher, book_with_publisher],
+        )
+        self.assertNumberMigrations(changes, "testapp", 1)
+        self.assertOperationTypes(changes, "testapp", 0, ["CreateModel", "AddField"])
+        self.assertMigrationDependencies(changes, "testapp", 0, [])
+        self.assertNumberMigrations(changes, "otherapp", 1)
+        self.assertOperationTypes(changes, "otherapp", 0, ["AddField"])
+        self.assertMigrationDependencies(
+            changes, "otherapp", 0, [("testapp", "auto_1")]
+        )
+
+    def test_add_generated_fields_referencing_same_named_fields_of_other_models(
+        self,
+    ):
+        author = ModelState(
+            "testapp", "Author", [("id", models.AutoField(primary_key=True))]
+        )
+        book = ModelState(
+            "testapp", "Book", [("id", models.AutoField(primary_key=True))]
+        )
+        author_with_new_fields = author.clone()
+        author_with_new_fields.fields["name"] = models.CharField(
+            max_length=20, null=True
+        )
+        author_with_new_fields.fields["lower_title"] = models.GeneratedField(
+            expression=Lower("name"),
+            output_field=models.CharField(max_length=20),
+            db_persist=True,
+        )
+        book_with_new_fields = book.clone()
+        book_with_new_fields.fields["lower_title"] = models.CharField(
+            max_length=20, null=True
+        )
+        book_with_new_fields.fields["name"] = models.GeneratedField(
+            expression=Lower("lower_title"),
+            output_field=models.CharField(max_length=20),
+            db_persist=True,
+        )
+        changes = self.get_changes(
+            [author, book], [author_with_new_fields, book_with_new_fields]
+        )
+        self.assertNumberMigrations(changes, "testapp", 1)
+        self.assertOperationTypes(
+            changes, "testapp", 0, ["AddField", "AddField", "AddField", "AddField"]
+        )
+
     def test_remove_field(self):
         """Tests autodetection of removed fields."""
         changes = self.get_changes([self.author_name], [self.author_empty])
