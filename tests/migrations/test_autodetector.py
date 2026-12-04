@@ -2479,6 +2479,86 @@ class AutodetectorTests(BaseAutodetectorTests):
             ],
         )
 
+    def _rename_field_preserve_db_column_other_model_states(
+        self, publisher_app_label, book_app_label
+    ):
+        def publisher(field_name):
+            return ModelState(
+                publisher_app_label,
+                "Publisher",
+                [
+                    ("id", models.AutoField(primary_key=True)),
+                    (field_name, models.CharField(max_length=20, db_column="code")),
+                ],
+            )
+
+        def book(constraint_field_name):
+            return ModelState(
+                book_app_label,
+                "Book",
+                [
+                    ("id", models.AutoField(primary_key=True)),
+                    ("code", models.CharField(max_length=30)),
+                    ("slug", models.SlugField()),
+                ],
+                options={
+                    "constraints": [
+                        models.UniqueConstraint(
+                            fields=[constraint_field_name],
+                            name="unique_book_identifier",
+                        ),
+                    ],
+                },
+            )
+
+        return (
+            [publisher("code"), book("code")],
+            [publisher("slug"), book("slug")],
+        )
+
+    def test_rename_field_preserve_db_column_other_model_constraint(self):
+        before, after = self._rename_field_preserve_db_column_other_model_states(
+            "app", "app"
+        )
+        changes = self.get_changes(
+            before, after, MigrationQuestioner({"ask_rename": True})
+        )
+        self.assertNumberMigrations(changes, "app", 1)
+        self.assertOperationTypes(
+            changes, "app", 0, ["RemoveConstraint", "RenameField", "AddConstraint"]
+        )
+        self.assertOperationAttributes(
+            changes, "app", 0, 0, model_name="book", name="unique_book_identifier"
+        )
+        self.assertOperationAttributes(
+            changes,
+            "app",
+            0,
+            1,
+            model_name="publisher",
+            old_name="code",
+            new_name="slug",
+        )
+        self.assertOperationAttributes(changes, "app", 0, 2, model_name="book")
+        self.assertEqual(changes["app"][0].operations[2].constraint.fields, ("slug",))
+
+    def test_rename_field_preserve_db_column_other_app_constraint(self):
+        before, after = self._rename_field_preserve_db_column_other_model_states(
+            "publishers", "catalog"
+        )
+        changes = self.get_changes(
+            before, after, MigrationQuestioner({"ask_rename": True})
+        )
+        self.assertNumberMigrations(changes, "publishers", 1)
+        self.assertOperationTypes(changes, "publishers", 0, ["RenameField"])
+        self.assertNumberMigrations(changes, "catalog", 1)
+        self.assertOperationTypes(
+            changes, "catalog", 0, ["RemoveConstraint", "AddConstraint"]
+        )
+        self.assertEqual(
+            changes["catalog"][0].operations[1].constraint.fields, ("slug",)
+        )
+
     def test_rename_field_with_renamed_model(self):
         changes = self.get_changes(
             [self.author_name],

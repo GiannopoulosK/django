@@ -1497,7 +1497,7 @@ class MigrationAutodetector:
                 )
 
     def _constraint_should_be_dropped_and_recreated(
-        self, old_constraint, new_constraint
+        self, app_label, model_name, old_constraint, new_constraint
     ):
         old_path, old_args, old_kwargs = old_constraint.deconstruct()
         new_path, new_args, new_kwargs = new_constraint.deconstruct()
@@ -1513,11 +1513,13 @@ class MigrationAutodetector:
             _,
             rem_db_column,
             rem_field_name,
-            _,
-            _,
+            renamed_app_label,
+            renamed_model_name,
             field,
             field_name,
         ) in self.renamed_operations:
+            if (renamed_app_label, renamed_model_name) != (app_label, model_name):
+                continue
             if field.db_column and rem_db_column == field.db_column:
                 new_fields = new_kwargs["fields"]
                 try:
@@ -1555,7 +1557,7 @@ class MigrationAutodetector:
                         old_c_dec != new_c_dec
                         and old_c.name == new_c.name
                         and not self._constraint_should_be_dropped_and_recreated(
-                            old_c, new_c
+                            app_label, model_name, old_c, new_c
                         )
                     ):
                         alt_constraints.append(new_c)
