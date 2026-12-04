@@ -1519,7 +1519,7 @@ class MigrationAutodetector:
             field_name,
         ) in self.renamed_operations:
             if field.db_column and rem_db_column == field.db_column:
-                new_fields = new_kwargs["fields"]
+                new_fields = tuple(new_kwargs.get("fields") or ())
                 try:
                     new_field_idx = new_fields.index(field_name)
                 except ValueError:

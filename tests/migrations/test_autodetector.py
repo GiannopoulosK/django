@@ -2374,6 +2374,143 @@ class AutodetectorTests(BaseAutodetectorTests):
             ),
         )
 
+    def test_rename_field_preserve_db_column_alter_check_constraint(self):
+        def product(field_name, violation_error_message):
+            return ModelState(
+                "app",
+                "Product",
+                [
+                    ("id", models.AutoField(primary_key=True)),
+                    (
+                        field_name,
+                        models.CharField(max_length=20, db_column="product_code"),
+                    ),
+                    ("price", models.DecimalField(max_digits=8, decimal_places=2)),
+                ],
+                options={
+                    "constraints": [
+                        models.CheckConstraint(
+                            condition=models.Q(price__gte=0),
+                            name="price_not_negative",
+                            violation_error_message=violation_error_message,
+                        ),
+                    ],
+                },
+            )
+
+        changes = self.get_changes(
+            [product("code", "Invalid price.")],
+            [product("sku", "Price cannot be negative.")],
+            MigrationQuestioner({"ask_rename": True}),
+        )
+        self.assertNumberMigrations(changes, "app", 1)
+        self.assertOperationTypes(changes, "app", 0, ["RenameField", "AlterConstraint"])
+        self.assertOperationAttributes(
+            changes, "app", 0, 1, model_name="product", name="price_not_negative"
+        )
+
+    def test_rename_field_preserve_db_column_alter_expression_unique_constraint(
+        self,
+    ):
+        def book(field_name, violation_error_message):
+            return ModelState(
+                "app",
+                "Book",
+                [
+                    ("id", models.AutoField(primary_key=True)),
+                    (field_name, models.CharField(max_length=20, db_column="code")),
+                    ("title", models.CharField(max_length=100)),
+                ],
+                options={
+                    "constraints": [
+                        models.UniqueConstraint(
+                            Lower("title"),
+                            name="unique_lower_title",
+                            violation_error_message=violation_error_message,
+                        ),
+                    ],
+                },
+            )
+
+        changes = self.get_changes(
+            [book("code", "Duplicate title.")],
+            [book("slug", "A book with this title already exists.")],
+            MigrationQuestioner({"ask_rename": True}),
+        )
+        self.assertNumberMigrations(changes, "app", 1)
+        self.assertOperationTypes(changes, "app", 0, ["RenameField", "AlterConstraint"])
+        self.assertOperationAttributes(
+            changes, "app", 0, 1, model_name="book", name="unique_lower_title"
+        )
+
+    def test_rename_field_preserve_db_column_custom_constraint_fields(self):
+        class NoneFieldsCheckConstraint(models.CheckConstraint):
+            def deconstruct(self):
+                path, args, kwargs = super().deconstruct()
+                kwargs["fields"] = None
+                return path, args, kwargs
+
+        class ListFieldsUniqueConstraint(models.UniqueConstraint):
+            def deconstruct(self):
+                path, args, kwargs = super().deconstruct()
+                kwargs["fields"] = list(kwargs["fields"])
+                return path, args, kwargs
+
+        def item(field_name, constraint):
+            return ModelState(
+                "app",
+                "Item",
+                [
+                    ("id", models.AutoField(primary_key=True)),
+                    (field_name, models.IntegerField(db_column="code")),
+                ],
+                options={"constraints": [constraint]},
+            )
+
+        questioner = MigrationQuestioner({"ask_rename": True})
+        changes = self.get_changes(
+            [
+                item(
+                    "code",
+                    NoneFieldsCheckConstraint(
+                        condition=models.Q(id__gt=0),
+                        name="id_positive",
+                        violation_error_message="Invalid id.",
+                    ),
+                )
+            ],
+            [
+                item(
+                    "number",
+                    NoneFieldsCheckConstraint(
+                        condition=models.Q(id__gt=0),
+                        name="id_positive",
+                        violation_error_message="Id must be positive.",
+                    ),
+                )
+            ],
+            questioner,
+        )
+        self.assertOperationTypes(changes, "app", 0, ["RenameField", "AlterConstraint"])
+
+        changes = self.get_changes(
+            [item("code", ListFieldsUniqueConstraint(fields=["code"], name="uniq"))],
+            [
+                item(
+                    "number", ListFieldsUniqueConstraint(fields=["number"], name="uniq")
+                )
+            ],
+            questioner,
+        )
+        self.assertNumberMigrations(changes, "app", 1)
+        self.assertIn(
+            "RenameField",
+            [
+                operation.__class__.__name__
+                for operation in changes["app"][0].operations
+            ],
+        )
+
     def test_rename_field_without_db_column_recreate_constraint(self):
         """Renaming a field without given db_column recreates a constraint."""
         before = [

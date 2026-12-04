@@ -9,4 +9,7 @@ Django 6.1.5 fixes several bugs in 6.1.4.
 Bugfixes
 ========
 
-* ...
+* Fixed a crash in Django 6.0 when running :djadmin:`makemigrations` after
+  renaming a field that kept its ``db_column`` in the same run as a change to a
+  constraint without ``fields``, such as a
+  :class:`~django.db.models.CheckConstraint` (:ticket:`37552`).
